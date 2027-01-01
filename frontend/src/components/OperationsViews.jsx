@@ -43,10 +43,28 @@ export function DashboardView({ user }) {
       <div className="card">
         <h3>Welcome, {user.name}</h3>
         <p style={{ color: "var(--muted)", marginTop: 6, fontSize: "0.9rem" }}>
-          Signed in as <strong>{user.role.toUpperCase()}</strong> ({user.email}).
+          Signed in as <strong>{user.role.toUpperCase()}</strong> ({user.email}
+          {user.phone ? ` · ${user.phone}` : ""}).
           You have access to {user.allowed_screens.length} screen(s).
         </p>
       </div>
+
+      {user.role !== "admin" && (
+        <div className="kpi-grid">
+          <div className="card">
+            <div style={{ color: "var(--muted)", fontSize: "0.82rem" }}>Plantation</div>
+            <div className="kpi-value" style={{ fontSize: "1.2rem" }}>Monkey Coconut Traders</div>
+          </div>
+          <div className="card">
+            <div style={{ color: "var(--muted)", fontSize: "0.82rem" }}>Your Role</div>
+            <div className="kpi-value" style={{ fontSize: "1.2rem" }}>User</div>
+          </div>
+          <div className="card">
+            <div style={{ color: "var(--muted)", fontSize: "0.82rem" }}>Visibility</div>
+            <div className="kpi-value" style={{ fontSize: "1.2rem" }}>Personal & General</div>
+          </div>
+        </div>
+      )}
 
       {reports && (
         <div className="kpi-grid">
@@ -68,6 +86,19 @@ export function DashboardView({ user }) {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+export function ProfileView({ user }) {
+  return (
+    <div className="card" style={{ display: "grid", gap: 10 }}>
+      <h3>My Profile</h3>
+      <div><strong>Name:</strong> {user.name}</div>
+      <div><strong>Email:</strong> {user.email}</div>
+      <div><strong>Phone:</strong> {user.phone || "Not provided"}</div>
+      <div><strong>Role:</strong> {user.role.toUpperCase()}</div>
+      <div><strong>Allowed Screens:</strong> {(user.allowed_screens || []).join(", ")}</div>
     </div>
   );
 }

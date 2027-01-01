@@ -1,19 +1,57 @@
-import React, { useState } from "react";
-import { Bot, CheckCircle2, Send, XCircle, AlertTriangle } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import {
+  Bot,
+  CheckCircle2,
+  Send,
+  XCircle,
+  AlertTriangle,
+  MessageSquarePlus,
+  MessageSquare,
+} from "lucide-react";
 import { apiRequest } from "../api/client";
 
 export default function AssistantView({ user }) {
-  const [messages, setMessages] = useState([
-    {
-      role: "assistant",
-      text: `Hello ${user.name}! I am your Gemini AI Assistant. I can search and sort your plantation data, or enter new records with your approval before saving.`,
-    },
-  ]);
+  const [threads, setThreads] = useState([]);
+  const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [threadId, setThreadId] = useState(null);
   const [pendingApprovals, setPendingApprovals] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  async function loadThreads() {
+    try {
+      const list = await apiRequest("/api/assistant/threads");
+      setThreads(list || []);
+    } catch {
+      // Ignore if initial load fails
+    }
+  }
+
+  useEffect(() => {
+    loadThreads();
+  }, []);
+
+  async function openThread(id) {
+    setError("");
+    setPendingApprovals([]);
+    setThreadId(id);
+    try {
+      const msgs = await apiRequest(`/api/assistant/threads/${id}/messages`);
+      setMessages(
+        (msgs || []).map((m) => ({ role: m.sender, text: m.content }))
+      );
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  function startNewChat() {
+    setThreadId(null);
+    setPendingApprovals([]);
+    setMessages([]);
+    setError("");
+  }
 
   async function sendMessage(text) {
     const prompt = (text || input).trim();
@@ -34,6 +72,7 @@ export default function AssistantView({ user }) {
         setPendingApprovals([]);
       }
       setMessages((prev) => [...prev, { role: "assistant", text: res.reply }]);
+      loadThreads();
     } catch (err) {
       setError(err.message);
     } finally {
@@ -70,20 +109,56 @@ export default function AssistantView({ user }) {
   ];
 
   return (
-    <div style={{ display: "grid", gap: 16 }}>
-      <div className="card">
-        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
-          <Bot size={20} color="#6ee7b7" />
-          <h3>Gemini LangGraph Assistant (HITL Enabled)</h3>
+    <div className="assistant-layout">
+      <div className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <button type="button" className="btn btn-primary" onClick={startNewChat}>
+          <MessageSquarePlus size={16} /> New Private Chat
+        </button>
+        <div style={{ fontSize: "0.78rem", color: "var(--muted)", fontWeight: 600 }}>
+          YOUR PRIVATE CHATS
+        </div>
+        <div className="thread-list">
+          {threads.length === 0 ? (
+            <div style={{ fontSize: "0.84rem", color: "var(--muted)" }}>
+              No previous chats yet.
+            </div>
+          ) : (
+            threads.map((t) => (
+              <button
+                key={t.thread_id}
+                type="button"
+                className={`nav-btn ${threadId === t.thread_id ? "active" : ""}`}
+                onClick={() => openThread(t.thread_id)}
+              >
+                <MessageSquare size={15} />
+                <span
+                  style={{
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {t.title}
+                </span>
+              </button>
+            ))
+          )}
+        </div>
+      </div>
+
+      <div className="card chat-panel">
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
+          <Bot size={20} color="var(--primary)" />
+          <h3>Gemini AI Assistant (Private · HITL)</h3>
         </div>
 
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 14 }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
           {quickPrompts.map((q) => (
             <button
               key={q}
               type="button"
               className="btn btn-secondary"
-              style={{ fontSize: "0.78rem", padding: "6px 10px" }}
+              style={{ fontSize: "0.78rem", padding: "6px 10px", minHeight: 36 }}
               onClick={() => sendMessage(q)}
               disabled={loading || pendingApprovals.length > 0}
             >
@@ -93,23 +168,29 @@ export default function AssistantView({ user }) {
         </div>
 
         {error && (
-          <div className="alert alert-error" style={{ marginBottom: 12 }}>
+          <div className="alert alert-error" style={{ marginBottom: 10 }}>
             {error}
           </div>
         )}
 
         <div className="chat-box">
-          {messages.map((m, idx) => (
-            <div key={idx} className={`msg ${m.role}`}>
-              {m.text}
+          {messages.length === 0 ? (
+            <div className="msg assistant">
+              Hello {user.name}! Your chats are private to your account. Ask me to search, sort, or enter plantation data (all writes require your approval).
             </div>
-          ))}
+          ) : (
+            messages.map((m, idx) => (
+              <div key={idx} className={`msg ${m.role}`}>
+                {m.text}
+              </div>
+            ))
+          )}
         </div>
 
         {pendingApprovals.length > 0 && (
-          <div className="hitl-card" style={{ marginTop: 14 }}>
+          <div className="hitl-card">
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
-              <AlertTriangle size={18} color="#fbbf24" />
+              <AlertTriangle size={18} color="var(--accent)" />
               <strong>Human-in-the-Loop Approval Required</strong>
             </div>
             {pendingApprovals.map((item) => (
@@ -122,7 +203,7 @@ export default function AssistantView({ user }) {
                     marginTop: 6,
                     padding: 10,
                     borderRadius: 8,
-                    background: "rgba(0,0,0,0.35)",
+                    background: "rgba(0,0,0,0.25)",
                     overflowX: "auto",
                   }}
                 >
@@ -130,7 +211,7 @@ export default function AssistantView({ user }) {
                 </pre>
               </div>
             ))}
-            <div style={{ display: "flex", gap: 10 }}>
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
               <button
                 type="button"
                 className="btn btn-primary"
@@ -152,11 +233,11 @@ export default function AssistantView({ user }) {
         )}
 
         <form
+          className="chat-input-bar"
           onSubmit={(e) => {
             e.preventDefault();
             sendMessage();
           }}
-          style={{ display: "flex", gap: 10, marginTop: 14 }}
         >
           <input
             className="input"

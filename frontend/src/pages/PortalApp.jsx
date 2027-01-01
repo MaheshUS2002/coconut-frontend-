@@ -7,11 +7,16 @@ import {
   FileBarChart,
   LayoutDashboard,
   LogOut,
+  Menu,
+  Moon,
   Palmtree,
   Shield,
+  Sun,
   Truck,
+  UserCircle,
   Users,
   Wallet,
+  X,
 } from "lucide-react";
 import { apiRequest, clearStoredSession, getStoredToken } from "../api/client";
 import AssistantView from "../components/AssistantView";
@@ -20,6 +25,7 @@ import {
   CoconutUpdatesView,
   DashboardView,
   FarmsView,
+  ProfileView,
   SimpleListView,
 } from "../components/OperationsViews";
 import ResponsibilitiesView from "../components/ResponsibilitiesView";
@@ -28,6 +34,7 @@ import "../portal.css";
 const NAV_ITEMS = [
   { key: "dashboard", label: "Dashboard", icon: LayoutDashboard },
   { key: "assistant", label: "AI Assistant", icon: Bot },
+  { key: "profile", label: "Profile", icon: UserCircle },
   { key: "my_work", label: "My Work", icon: Briefcase },
   { key: "attendance", label: "Attendance", icon: CalendarCheck },
   { key: "salary", label: "My Salary", icon: Wallet },
@@ -42,10 +49,19 @@ const NAV_ITEMS = [
   { key: "responsibilities", label: "Responsibilities", icon: Shield },
 ];
 
-export default function App() {
+export default function App({ defaultRole = "user" }) {
   const [user, setUser] = useState(null);
   const [activeScreen, setActiveScreen] = useState("dashboard");
   const [checking, setChecking] = useState(true);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [theme, setTheme] = useState(
+    () => localStorage.getItem("plantation_theme") || "dark"
+  );
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    localStorage.setItem("plantation_theme", theme);
+  }, [theme]);
 
   useEffect(() => {
     const token = getStoredToken();
@@ -59,10 +75,19 @@ export default function App() {
       .finally(() => setChecking(false));
   }, []);
 
-  function handleLogout() {
+  async function handleLogout() {
+    try {
+      await apiRequest("/api/auth/logout", { method: "POST" });
+    } catch {
+      // Ignore logout API errors and clear local session
+    }
     clearStoredSession();
     setUser(null);
     setActiveScreen("dashboard");
+  }
+
+  function toggleTheme() {
+    setTheme((prev) => (prev === "dark" ? "light" : "dark"));
   }
 
   if (checking) {
@@ -76,6 +101,9 @@ export default function App() {
   if (!user) {
     return (
       <AuthView
+        defaultRole={defaultRole}
+        theme={theme}
+        onToggleTheme={toggleTheme}
         onAuthenticated={(loggedInUser) => {
           setUser(loggedInUser);
           setActiveScreen("dashboard");
@@ -84,7 +112,7 @@ export default function App() {
     );
   }
 
-  const allowedSet = new Set(user.allowed_screens || ["dashboard", "assistant"]);
+  const allowedSet = new Set(user.allowed_screens || ["dashboard", "assistant", "profile"]);
   const visibleNav = NAV_ITEMS.filter((item) =>
     user.role === "admin" ? true : allowedSet.has(item.key) && item.key !== "responsibilities"
   );
@@ -99,6 +127,8 @@ export default function App() {
         return <DashboardView user={user} />;
       case "assistant":
         return <AssistantView user={user} />;
+      case "profile":
+        return <ProfileView user={user} />;
       case "responsibilities":
         return user.role === "admin" ? (
           <ResponsibilitiesView />
@@ -152,9 +182,9 @@ export default function App() {
       case "labours":
         return (
           <SimpleListView
-            title="Registered Labours"
+            title="Registered Users"
             endpoint="/api/admin/labours"
-            columns={["id", "name", "email", "phone"]}
+            columns={["id", "name", "email", "phone", "is_verified", "is_active"]}
           />
         );
       case "payments":
@@ -186,7 +216,52 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      <aside className="sidebar">
+      <header className="mobile-header">
+        <div className="brand" style={{ padding: 0 }}>
+          <Palmtree size={20} />
+          <span>Monkey Coconut</span>
+        </div>
+        <div style={{ display: "flex", gap: 8 }}>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            style={{ padding: "6px 10px" }}
+            onClick={toggleTheme}
+            aria-label="Toggle Theme"
+          >
+            {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            style={{ padding: "6px 10px", fontSize: "0.8rem" }}
+            onClick={() => {
+              setActiveScreen("assistant");
+              setMobileMenuOpen(false);
+            }}
+          >
+            <Bot size={16} /> AI
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            style={{ padding: "6px 10px" }}
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
+            aria-label="Toggle Menu"
+          >
+            {mobileMenuOpen ? <X size={18} /> : <Menu size={18} />}
+          </button>
+        </div>
+      </header>
+
+      {mobileMenuOpen && (
+        <div
+          className="sidebar-backdrop"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+
+      <aside className={`sidebar ${mobileMenuOpen ? "open" : ""}`}>
         <div className="brand">
           <Palmtree size={22} />
           <span>Monkey Coconut</span>
@@ -202,7 +277,10 @@ export default function App() {
                 key={item.key}
                 type="button"
                 className={`nav-btn ${activeScreen === item.key ? "active" : ""}`}
-                onClick={() => setActiveScreen(item.key)}
+                onClick={() => {
+                  setActiveScreen(item.key);
+                  setMobileMenuOpen(false);
+                }}
               >
                 <Icon size={17} />
                 <span>{item.label}</span>
@@ -218,8 +296,29 @@ export default function App() {
       <main className="main-area">
         <div className="topbar">
           <h2>{NAV_ITEMS.find((n) => n.key === activeScreen)?.label || "Dashboard"}</h2>
-          <div style={{ color: "var(--muted)", fontSize: "0.86rem" }}>
-            {user.name} · {user.email}
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ padding: "7px 12px" }}
+              onClick={toggleTheme}
+              aria-label="Toggle Light/Dark Theme"
+            >
+              {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
+            </button>
+            {(user.role === "admin" || allowedSet.has("assistant")) && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                style={{ padding: "7px 12px", fontSize: "0.82rem" }}
+                onClick={() => setActiveScreen("assistant")}
+              >
+                <Bot size={15} /> Open AI Assistant
+              </button>
+            )}
+            <div style={{ color: "var(--muted)", fontSize: "0.86rem" }}>
+              {user.name} · {user.email}
+            </div>
           </div>
         </div>
         {renderScreen()}

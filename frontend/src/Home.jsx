@@ -62,9 +62,9 @@ function App() {
           </p>
 
           <div className="hero-buttons">
-            <a href="#login" className="primary-btn">
-              Explore Login →
-            </a>
+            <Link to="/portal" className="primary-btn">
+              Open Portal & AI Assistant →
+            </Link>
             <a href="#about" className="secondary-btn">
               Learn More
             </a>
